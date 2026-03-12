@@ -23,7 +23,7 @@ end counter;
                     case op is
                         when "00" => count <= to_unsigned(1, 16);
                         when "01" => count <= to_unsigned(2, 16);
-                        when "10" => count <= resize(num, 16);
+                        when "10" => count <= resize(num-1, 16);
                         when others => count <= (others => '0');
                 end case;
 

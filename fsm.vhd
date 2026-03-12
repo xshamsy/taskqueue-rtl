@@ -20,11 +20,15 @@ entity project_reti_logiche is
         i_mem_data : in std_logic_vector(7 downto 0);
         o_mem_data : out std_logic_vector(7 downto 0);
         o_mem_we   : out std_logic;
+        
+
         o_mem_en   : out std_logic
         );
 end project_reti_logiche;
 
 architecture project_reti_logiche of project_reti_logiche is 
+    signal num_state : std_logic_vector(1 to 3);
+
     component counter is
     port( 
         clk, rst, en : in std_logic;
@@ -42,13 +46,19 @@ architecture project_reti_logiche of project_reti_logiche is
     signal numElementi : unsigned(7 downto 0);
     
  
-    type S is (RESET, PRONTO, OPERAZ, CONTROLLO_NULLITA, ESTRAZIONE, LEGGO, SCRIVO, FINE);
+    type S is (RESET, PRONTO, OPERAZ, ATTESA_SCRIVO, CONTROLLO_NULLITA, ESTRAZIONE, LEGGO, SCRIVO, FINE);
     signal curr_state : S;
+
+    signal dato_da_scrivere : std_logic_vector(7 downto 0);
+    signal indirizzo_da_utilizzare : std_logic_vector(15 downto 0);
+
+
 begin
     contatore : counter
     port map(
         i_clk, counter_rst, counter_en, i_op, counter_index, numElementi, counter_fine
     );
+
 
 process(i_clk, i_rst)
     begin
@@ -74,6 +84,8 @@ process(i_clk, i_rst)
             elsif (curr_state = OPERAZ) then
                 o_mem_addr <=  x"0000";
                 o_mem_en <= '1';
+                o_mem_we <= '1';
+
                 case i_op is
                     when "11" =>
                         o_mem_we <= '1';
@@ -88,20 +100,23 @@ process(i_clk, i_rst)
                 o_mem_addr <= x"0000";
                 o_mem_en <= '1';
                 o_mem_we <= '1';
-                numElementi <= unsigned(i_mem_data);
 
                 if(unsigned(i_mem_data) = to_unsigned(0, 6)) then
+
                     case i_op is 
                         when "00" =>
                             o_done <= '1';
+                            numElementi <= unsigned(i_mem_data);
                             curr_state <= FINE;
                         when "01" =>
                             o_task_id <= (others => '0');
+                            numElementi <= unsigned(i_mem_data);
                             o_done <= '1';
                             curr_state <= FINE;
                         when "10" =>
+                            numElementi <= unsigned(i_mem_data) + 1;
                             o_mem_data <= x"01";
-                            curr_state <= SCRIVO;
+                            curr_state <= ATTESA_SCRIVO;
                     when others =>
                         -- non ci sono altri casi
                     end case; 
@@ -110,6 +125,7 @@ process(i_clk, i_rst)
                 else
                     case i_op is 
                         when "00" => 
+                            numElementi <= unsigned(i_mem_data);
                             curr_state <= LEGGO;
                         when "01" => 
                             numElementi <= unsigned(i_mem_data) - 1;
@@ -123,7 +139,9 @@ process(i_clk, i_rst)
                             -- non ci sono altri casi
                     end case;   
                 end if;                  
-                
+            elsif(curr_state = ATTESA_SCRIVO) then
+                o_mem_addr <= x"0000";
+                curr_state <= SCRIVO;  
             elsif(curr_state = FINE) then
                 o_mem_en <= '0';
                 o_mem_we <= '0';
@@ -171,22 +189,44 @@ process(i_clk, i_rst)
                         else curr_state <= LEGGO;
                         end if;
                     when "10" =>
-                        if(counter_fine = '1' or i_task_priority > i_mem_data(1 downto 0)) then
-                            o_mem_addr <= std_logic_vector(counter_index + 1);
+                        if(numElementi="00000001") then
+                            o_mem_addr <= x"0001";
                             o_mem_data <= i_task_id & i_task_priority;
                             o_done <= '1';
                             curr_state <= FINE;
-
-                        else  
+                        else
                             o_mem_addr <= std_logic_vector(counter_index + 1);
-                            o_mem_data <= i_mem_data;
-                            curr_state <= LEGGO; 
-                        end if;                           
+                            if(counter_fine = '1' or i_task_priority > i_mem_data(1 downto 0)) then
+                                o_mem_data <= i_task_id & i_task_priority;
+                                o_done <= '1';
+                                curr_state <= FINE;
+                            else  
+                                o_mem_data <= i_mem_data;
+                                curr_state <= LEGGO; 
+                            end if;   
+                        end if;                        
                     when others =>
 
                 end case;    
             end if;
         end if;
+    end process;
+
+
+
+    process(curr_state)
+    begin
+        case curr_state is
+            when RESET => num_state <= "000";
+            when PRONTO => num_state <= "001";
+            when OPERAZ => num_state <= "010";
+            when CONTROLLO_NULLITA => num_state <= "011";
+            when ESTRAZIONE => num_state <= "100";
+            when LEGGO => num_state <= "101";
+            when SCRIVO => num_state <= "110";
+            when FINE => num_state <= "111";
+            when ATTESA_SCRIVO => num_state <= "000";
+        end case;
     end process;
 end project_reti_logiche;          
   
