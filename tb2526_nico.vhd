@@ -1,4 +1,4 @@
--- TB EXAMPLE PFRL 2023-2024
+-- TB EXAMPLE PFRL 2025-2026
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -17,7 +17,7 @@ architecture project_tb_arch of project_tb is
     signal tb_i_task_id : std_logic_vector(5 downto 0);
 
     signal tb_o_mem_addr, exc_o_mem_addr, init_o_mem_addr : std_logic_vector(15 downto 0);
-    signal tb_o_mem_data, exc_o_mem_data, init_o_mem_data : std_logic_vector(7 downto 0);
+    signal tb_o_mem_data, exc_o_mem_data, init_o_mem_data, r0 : std_logic_vector(7 downto 0);
     signal tb_i_mem_data : std_logic_vector(7 downto 0);
     signal tb_o_mem_we, tb_o_mem_en, exc_o_mem_we, exc_o_mem_en, init_o_mem_we, init_o_mem_en : std_logic;
 
@@ -30,26 +30,43 @@ architecture project_tb_arch of project_tb is
         op : std_logic_vector(1 downto 0);
     end record scenario_config_type_t;
 
-    constant SCENARIO_SIZE : integer := 9;
+    constant SCENARIO_SIZE : integer := 15;
     type scenario_config_type is array (0 to SCENARIO_SIZE-1) of scenario_config_type_t;
 
     signal scenario_config : scenario_config_type := (
-        (task_id => "000001", task_priority => "01", op => "10"), -- Post memory: [00000001,00000101]
-        (task_id => "000000", task_priority => "00", op => "11"), -- Post memory: [00000000]
-        (task_id => "000001", task_priority => "01", op => "10"), -- Post memory: [00000001,00000101]
-        (task_id => "000010", task_priority => "01", op => "10"), -- Post memory: [00000010,00000101,00001001]
-        (task_id => "000011", task_priority => "10", op => "10"), -- Post memory: [00000011,00000101,00001001,00001110]
-        (task_id => "000100", task_priority => "00", op => "10"), -- Post memory: [00000100,00010000,00000101,00001001,00001110]
-        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000011,00000101,00001001,00001110]
-        (task_id => "000000", task_priority => "00", op => "00"), -- Post memory: [00000011,00000110,00001010,00001111]
-        (task_id => "000000", task_priority => "00", op => "00")  -- Post memory: [00000011,00000111,00001011,00001111]
+        (task_id => "000001", task_priority => "01", op => "10"), -- 0 Post memory: [00000001,00000101]
+        (task_id => "000000", task_priority => "00", op => "11"), -- 1 Post memory: [00000000]
+        (task_id => "000001", task_priority => "01", op => "10"), -- 2 Post memory: [00000001,00000101]
+        (task_id => "000010", task_priority => "01", op => "10"), -- 3 Post memory: [00000010,00000101,00001001]
+        (task_id => "000011", task_priority => "10", op => "10"), -- 4 Post memory: [00000011,00000101,00001001,00001110]
+        (task_id => "000100", task_priority => "00", op => "10"), -- 5 Post memory: [00000100,00010000,00000101,00001001,00001110]
+        (task_id => "000000", task_priority => "00", op => "01"), -- 6 Post memory: [00000011,00000101,00001001,00001110]
+        (task_id => "000000", task_priority => "00", op => "00"), -- 7 Post memory: [00000011,00000110,00001010,00001111]
+        (task_id => "000000", task_priority => "00", op => "00"), -- 8 Post memory: [00000011,00000111,00001011,00001111]
+
+        --Test aggiunti
+        --Test aggiunta in testa
+        (task_id => "000100", task_priority => "00", op => "10"), -- 9 Post memory: [00000100,00010000,00000111,00001011,00001111]
+        --Test aggiunta in mezzo
+        (task_id => "000101", task_priority => "01", op => "10"), -- 10 Post memory: [00000101,00010000,00010101,00000111,00001011,00001111]
+
+        --Test rimozione da coda vuota: occorre mandare 0 in out
+        (task_id => "000000", task_priority => "00", op => "11"), -- 11 Post memory: [00000000]
+        (task_id => "000000", task_priority => "00", op => "01"), -- 12 Post memory: [00000000]
+        
+        --Test change priority su coda vuota?
+        (task_id => "000000", task_priority => "00", op => "00"), -- 13 Post memory: [00000000] 
+
+        --Test reset: controlla che il modulo scriva 0 in RAM(0). Fatto durante ogni operazione, magari individuando momenti critici
+        --SETUP
+        (task_id => "000001", task_priority => "01", op => "10") -- 14 Post memory: [00000000,00000101]
     );
 
     type scenario_single_result_type is array (0 to 32) of std_logic_vector(7 downto 0);
     type scenario_result_type is array (0 to 100) of scenario_single_result_type;
     type int_array_t is array (0 to SCENARIO_SIZE - 1) of integer;
     constant CHECK_SIZE_ARRAY : int_array_t := (
-        2,1,2,3,4,5,4,4,4
+        2,1,2,3,4,5,4,4,4,5,6,1,1,1,2
     );
     
     signal scenario_result : scenario_result_type := (
@@ -62,6 +79,12 @@ architecture project_tb_arch of project_tb is
         ( "00000011", "00000101", "00001001", "00001110", others => "00000000"),
         ( "00000011", "00000110", "00001010", "00001111", others => "00000000"),
         ( "00000011", "00000111", "00001011", "00001111", others => "00000000"),
+        ( "00000100", "00010000", "00000111", "00001011", "00001111", others => "00000000"),
+        ( "00000101", "00010000", "00010101", "00000111", "00001011", "00001111", others => "00000000"),
+        (others => "00000000"),
+        (others => "00000000"),
+        (others => "00000000"),
+        ( "00000001", "00000101", others => "00000000"),
         others => (others => "00000000")
     );
 
@@ -110,6 +133,7 @@ begin
                 o_mem_we   => exc_o_mem_we,
                 o_mem_en   => exc_o_mem_en
     );
+    r0 <= RAM(0);
 
     -- Clock generation
     tb_clk <= not tb_clk after CLOCK_PERIOD/2;
@@ -162,11 +186,13 @@ begin
         wait for 100 ns;
 
         --assert tb_done = '1' report "TEST FALLITO o_done !=1 during reset" severity failure;
+	assert (tb_done = '1') or (tb_done = '0' and RAM(0) = "00000000")
+    		report "TEST FALLITO CONDIZIONE POST RESET NON VALIDA TB_DONE=" & std_logic'image(tb_done) &" RAM(0)=" & integer'image(to_integer(unsigned(RAM(0)))) severity failure;
 
         tb_rst <= '0';
         memory_control <= '1';  -- Memory controlled by the component
 
-        wait until tb_done = '0';
+        wait until falling_edge(tb_done);
 
         assert RAM(0) = "00000000" report "TEST FALLITO @ OFFSET=0 expected=0 actual=" & integer'image(to_integer(unsigned(RAM(0)))) severity failure;
 
@@ -174,7 +200,6 @@ begin
         
         for i in 0 to SCENARIO_SIZE - 1 loop
             if i > 0 then
-                -- Save top of the queue for later use
                 first_task_queue <= scenario_result(i-1)(1)(7 downto 2);
             end if;
             tb_op <= scenario_config(i).op;
@@ -183,23 +208,125 @@ begin
             tb_start <= '1';
 
             wait until rising_edge(tb_done);
-
-            if scenario_config(i).op = "01" then
-                -- Check output task only if the operation was the task removal
-                assert first_task_queue = tb_o_task_id report "TEST FALLITO @ STEP=" & integer'image(i) & " expected task_id=" & integer'image(to_integer(unsigned(first_task_queue))) & " actual task_id=" & integer'image(to_integer(unsigned(tb_o_task_id))) ;
-            end if;
-
-            -- Check memory contents
-            for j in 0 to CHECK_SIZE_ARRAY(i) - 1 loop
-                assert RAM(j) = scenario_result(i)(j) report "TEST FALLITO @ STEP=" & integer'image(i) & " OFFSET=" & integer'image(j) & " expected=" & integer'image(to_integer(unsigned(scenario_result(i)(j)))) & " actual=" & integer'image(to_integer(unsigned(RAM(j)))) ;
-            end loop;
-
             tb_start <= '0';
+            if scenario_config(i).op = "01" then
+                assert first_task_queue = tb_o_task_id report "TEST FALLITO @ STEP=" & integer'image(i) & " expected task_id=" & integer'image(to_integer(unsigned(first_task_queue))) & " actual task_id=" & integer'image(to_integer(unsigned(tb_o_task_id))) severity failure;
+            end if;
             wait until falling_edge(tb_done);
             wait until falling_edge(tb_clk);
 
+
+            -- Check memory contents
+            for j in 0 to CHECK_SIZE_ARRAY(i) - 1 loop
+                assert RAM(j) = scenario_result(i)(j) report "TEST FALLITO @ STEP=" & integer'image(i) & " OFFSET=" & integer'image(j) & " expected=" & integer'image(to_integer(unsigned(scenario_result(i)(j)))) & " actual=" & integer'image(to_integer(unsigned(RAM(j)))) severity failure;
+            end loop;
             report "Test step " & integer'image(i) & " OK.";
         end loop;
+
+
+        report "Starting Mid-Operation Reset Tests...";
+
+        -- Reset during a LOAD/STORE operation (OP 10)
+        tb_op <= "10";
+        tb_i_task_id <= "111111";
+        tb_task_priority <= "11";
+        tb_start <= '1';
+        
+        -- Wait 3-4 clock cycles to ensure the FSM is deep into the logic
+        for k in 0 to 4 loop
+            wait until rising_edge(tb_clk);
+        end loop;
+
+        -- HIT RESET MID-OPERATION
+        tb_rst <= '1';
+        wait for 75 ns;
+        tb_rst <= '0';
+        tb_start <= '0'; -- Ensure start is dropped
+        wait until tb_done = '0';
+        -- Check if RAM(0) is still 0 (assuming reset clears the queue count)
+        assert RAM(0) = "00000000" 
+            report "RESET FAILED: RAM(0) not cleared after mid-op reset" 
+            severity failure;
+
+        report "Mid-Op01 Reset Test OK.";
+
+        -- Reset during 00
+        tb_op <= "10";
+        tb_i_task_id <= "111111";
+        tb_task_priority <= "11";
+        tb_start <= '1';
+        wait until tb_done = '1'; 
+        tb_start <= '0';
+        wait until tb_done = '0';
+
+        tb_op <= "00";
+        tb_i_task_id <= "000000";
+        tb_task_priority <= "00";
+        tb_start <= '1';
+        for k in 0 to 2 loop
+            wait until rising_edge(tb_clk);
+        end loop;
+
+        wait for 3 ns;
+        tb_rst <= '1';
+        wait for 2 ns;
+        tb_rst <= '0';
+        tb_start <= '0';
+        wait until tb_done = '0';
+        
+        assert RAM(0) = "00000000"
+            report "RESET FAILED: RAM(0) not cleared after mid-op00 reset";
+        report "Mid-OP00 Reset Test OK.";
+
+        -- Reset during OP01
+        tb_op <= "10";
+        tb_i_task_id <= "111111";
+        tb_task_priority <= "11";
+        tb_start <= '1';
+        wait until tb_done = '1'; 
+        tb_start <= '0';
+        wait until tb_done = '0';
+
+        tb_op <= "01";
+        tb_i_task_id <= "000000";
+        tb_task_priority <= "00";
+        tb_start <= '1';
+        wait for 35 ns;
+        tb_rst <= '1';
+        tb_start <= '0';
+        wait for 3 ns;
+        tb_rst <= '0';
+        wait until tb_done <= '0';
+
+        assert RAM(0) = "00000000"
+            report "RESET FAILED: RAM(0) not cleared after mid-op01 reset" ;
+        report "Mid-OP01 Reset Test OK.";
+
+        
+        -- Reset during OP11
+        tb_op <= "10";
+        tb_i_task_id <= "111111";
+        tb_task_priority <= "11";
+        tb_start <= '1';
+        wait until tb_done = '1'; 
+        tb_start <= '0';
+        wait until tb_done = '0';
+
+        tb_op <= "11";
+        tb_i_task_id <= "000000";
+        tb_task_priority <= "00";
+        tb_start <= '1';
+        wait for 28 ns;
+        tb_rst <= '1';
+        tb_start <= '0';
+        wait for 1 ns;
+        tb_rst <= '0';
+        wait until tb_done <= '0';
+
+        assert RAM(0) = "00000000"
+            report "RESET FAILED: RAM(0) not cleared after mid-op11 reset" severity failure;
+        report "Mid-OP11 Reset Test OK.";
+
 
         assert false report "Simulation Ended! TEST PASSATO (EXAMPLE)" severity failure;
     end process;
