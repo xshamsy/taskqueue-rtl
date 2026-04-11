@@ -199,7 +199,7 @@ begin
         end if;
     end process;
 
-    output_proc : process(curr_state, i_op, i_mem_data, counter_index, numElementi, i_task_id, i_task_priority, counter_fine)    
+    output_proc : process(curr_state, i_op, i_mem_data, counter_index, i_task_id, i_task_priority, counter_fine)    
     begin 
         o_mem_en <= '0';
         o_mem_we <= '0';
@@ -229,7 +229,7 @@ begin
                 
             when SET_NUM_ELEMS =>
                 o_mem_en <= '1';
-                if(i_op = "01" and i_mem_data /= x"00") then 
+                if(i_op = "01") then 
                     o_mem_we <= '1';
                     o_mem_data <= std_logic_vector(unsigned(i_mem_data) - 1);
                 elsif(i_op = "10" and unsigned(i_mem_data) /= "00111111") then 
