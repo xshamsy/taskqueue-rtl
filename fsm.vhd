@@ -100,7 +100,7 @@ begin
     -- * - WAIT_DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato passo allo stato DONE.
     -- * - DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato imposto numElementi a 0 e aspetto che i_start sia uguale a '0' per passare allo stato PRONTO. Imposto o_done a '1' per segnalare la fine dell'operazione.
 
-    state_proc : process(i_clk, i_rst)
+    sequential_process : process(i_clk, i_rst)
     begin
         if(i_rst = '1') then
             curr_state <= INIT_MEM;
@@ -157,10 +157,15 @@ begin
                     curr_state <= RESET_CNT;
                     
                 when RESET_CNT =>
-                    if(i_op = "01") then
+                    if (i_op = "01") then
                         o_task_id <= i_mem_data(7 downto 2);
                     end if;
-                    curr_state <= READ;
+
+                    if (i_op = "01" and numElementi = 0) then
+                        curr_state <= WAIT_DONE;    -- non c'è niente da spostare
+                    else
+                        curr_state <= READ;
+                    end if;
 
                 when READ =>
                     curr_state <= WRITE;
@@ -199,7 +204,7 @@ begin
         end if;
     end process;
 
-    output_proc : process(curr_state, i_op, i_mem_data, counter_index, i_task_id, i_task_priority, counter_fine)    
+    combinatorial_process : process(curr_state, i_op, i_mem_data, counter_index, i_task_id, i_task_priority, counter_fine)    
     begin 
         o_mem_en <= '0';
         o_mem_we <= '0';
@@ -208,7 +213,6 @@ begin
         o_done <= '0';
         counter_rst <= '0';
         counter_en <= '0';
-
 
         case curr_state is
             when INIT_MEM =>
@@ -229,7 +233,7 @@ begin
                 
             when SET_NUM_ELEMS =>
                 o_mem_en <= '1';
-                if(i_op = "01") then 
+                if(i_op = "01" and i_mem_data /= "00000000") then 
                     o_mem_we <= '1';
                     o_mem_data <= std_logic_vector(unsigned(i_mem_data) - 1);
                 elsif(i_op = "10" and unsigned(i_mem_data) /= "00111111") then 
@@ -251,21 +255,23 @@ begin
             when WRITE => 
                 counter_en <= '1';
                 o_mem_en <= '1';
+                o_mem_we <= '1';
+
                 case i_op is
                 when "00" =>
                     if(unsigned(i_mem_data(1 downto 0)) < 3) then
-                        o_mem_we <= '1';
                         o_mem_addr <= std_logic_vector(counter_index);
                         o_mem_data <= std_logic_vector(unsigned(i_mem_data) + 1);
+                    else
+                        o_mem_addr <= std_logic_vector(counter_index);
+                        o_mem_data <= i_mem_data;
                     end if;
                     
                 when "01" =>
-                    o_mem_we <= '1';
                     o_mem_addr <= std_logic_vector(counter_index - 1);
                     o_mem_data <= i_mem_data;
                     
                 when "10" =>
-                    o_mem_we <= '1';
                     o_mem_addr <= std_logic_vector(counter_index + 1);
                     if(counter_fine = '1' or unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0))) then
                         o_mem_data <= i_task_id & i_task_priority;
