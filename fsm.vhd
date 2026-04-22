@@ -36,11 +36,11 @@ architecture project_reti_logiche of project_reti_logiche is
      
     component counter is
         port( 
-            clk, rst, en : in std_logic;
-            op : in std_logic_vector (1 downto 0);
-            index : out unsigned(15 downto 0);
-            num : in unsigned(7 downto 0);
-            fine_conteggio : out std_logic
+            i_clk, i_init, i_en : in std_logic;
+            i_op : in std_logic_vector (1 downto 0);
+            i_num_elements : in unsigned(7 downto 0);
+            o_index_address : out unsigned(15 downto 0);
+            o_limit_reached : out std_logic
         );
     end component;
 
@@ -55,26 +55,32 @@ architecture project_reti_logiche of project_reti_logiche is
     signal counter_index : unsigned(15 downto 0);
 
     -- Segnale che indica la fine del conteggio
-    signal counter_fine : std_logic;
+    signal counter_done : std_logic;
 
     -- Segnale per resettare il contatore
     signal counter_rst : std_logic;
     
     -- Segnale che contiene il numero di elementi presenti in memoria
-    signal numElementi : unsigned(7 downto 0);
-    
-    type S is (INIT_MEM, IDLE, EXECUTE, SET_NUM_ELEMS, EXTRACT, RESET_CNT, READ, WRITE, WAIT_DONE, DONE);
+    signal num_elements : unsigned(7 downto 0);
+
+    signal op_buffer : std_logic_vector(1 downto 0);
+
+    signal insert_en : std_logic;
+    signal task_to_add : std_logic_vector(7 downto 0);
+
+
+    type S is (INIT_MEM, IDLE, EXECUTE, SET_NUM_ELEMS, RESET_CNT, READ, WRITE, WAIT_DONE, DONE);
     signal curr_state : S;
 
 begin
     contatore : counter
     port map(
-        i_clk, counter_rst, counter_en, i_op, counter_index, numElementi, counter_fine
+        i_clk, counter_rst, counter_en, op_buffer, num_elements, counter_index, counter_done
     );
 
     
-    -- * Processo sequenziale che gestisce la transizione tra gli stati della FSM, in base agli input (i_op, i_mem_data, i_start, counter_fine) e allo stato attuale (curr_state).
-    -- * Vengono gestiti i segnali numElementi e o_task_id in un processo sequenziale e non combinatorio perché devono mantenere il loro valore durante più cicli di clock: il primo serve
+    -- * Processo sequenziale che gestisce la transizione tra gli stati della FSM, in base agli input (i_op, i_mem_data, i_start, counter_done) e allo stato attuale (curr_state).
+    -- * Vengono gestiti i segnali num_elements e o_task_id in un processo sequenziale e non combinatorio perché devono mantenere il loro valore durante più cicli di clock: il primo serve
     -- * al contatore per sapere quando fermarsi, mentre il secondo serve per scrivere in memoria l'id del task estratto che deve essere mantenuto fino alla fine dell'operazione di estrazione.
      
 
@@ -85,27 +91,31 @@ begin
     -- * - EXECUTE: stato in cui mi trovo quando i_start è uguale a '1'. Richiedo alla memoria di leggere il dato all'indirizzo 0. Se l'operazione è di tipo "11" scrivo all'indirizzo 0 il valore 0 (resetto la memoria) e passo allo stato WAIT_DONE. Altrimenti passo allo stato SET_NUM_ELEMS.
     -- * - SET_NUM_ELEMS: stato in cui mi trovo quando i_start è uguale a '1' e l'operazione è di tipo "00", "01" o "10". Analizzo il dato dell'indirizzo 0. 
     -- *   se l'operazione è di tipo "00" (incremento della priorità):
-    -- *      assegno a numElementi il valore del dato letto in memoria all'indirizzo 0. Se il dato letto in memoria è uguale a 0 allora passo allo stato WAIT_DONE, altrimenti passo allo stato INIT_CNT
+    -- *      assegno a num_elements il valore del dato letto in memoria all'indirizzo 0. Se il dato letto in memoria è uguale a 0 allora passo allo stato WAIT_DONE, altrimenti passo allo stato INIT_CNT
     -- *   se l'operazione è di tipo "01" (estrazione del primo elemento):
-    -- *      se il dato letto in memoria all'indirizzo 0 è uguale a 0 allora imposto numElementi a 0, inizializzo o_task_id a 0 e passo allo stato WAIT_DONE, altrimenti assegno a numElementi il valore del dato letto in memoria all'indirizzo 0 - 1 e passo allo stato ESTRAZIONE
+    -- *      se il dato letto in memoria all'indirizzo 0 è uguale a 0 allora imposto num_elements a 0, inizializzo o_task_id a 0 e passo allo stato WAIT_DONE, altrimenti assegno a num_elements il valore del dato letto in memoria all'indirizzo 0 - 1 e passo allo stato ESTRAZIONE
     -- *   se l'operazione è di tipo "10" (inserimento di un nuovo elemento):
-    -- *      se il dato letto in memoria all'indirizzo 0 è uguale a 63 allora passo allo stato WAIT_DONE (non posso inserire un nuovo elemento perché la memoria è piena), altrimenti assegno a numElementi il valore del dato letto in memoria all'indirizzo 0 + 1 e passo allo stato INIT_CNT
+    -- *      se il dato letto in memoria all'indirizzo 0 è uguale a 63 allora passo allo stato WAIT_DONE (non posso inserire un nuovo elemento perché la memoria è piena), altrimenti assegno a num_elements il valore del dato letto in memoria all'indirizzo 0 + 1 e passo allo stato INIT_CNT
     -- * - EXTRACT: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "01" e il dato letto in memoria all'indirizzo 0 è diverso da 0. In questo stato richiedo alla memoria di leggere il dato all'indirizzo 1 (il dato da estrarre) e passo allo stato INIT_CNT
     -- * - RESET_CNT: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10" e il dato letto in memoria all'indirizzo 0 è diverso da 0. In questo stato resetto il contatore e se l'operazione è di tipo "01" (estrazione del primo elemento) allora imposto o_task_id al valore del dato letto in memoria all'indirizzo 1 (l'id del task da estrarre). Passo allo stato READ
     -- * - READ: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", il dato letto in memoria all'indirizzo 0 è diverso da 0 e il contatore è stato resettato. In questo stato richiedo alla memoria di leggere il dato all'indirizzo counter_index (l'indice di lettura in memoria) e passo allo stato WRITE
     -- * - WRITE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", il dato letto in memoria all'indirizzo 0 è diverso da 0, il contatore è stato resettato e ho letto il dato all'indirizzo counter_index.
-    -- *   Se l'operazione è di tipo "00" (incremento della priorità): se la priorità del dato letto in memoria è minore di 3 allora scrivo nella memoria all'indirizzo counter_index il valore del dato letto in memoria + 1. Se la priorità è minore di 3 e il counter_fine è a 0, vado allo stato READ. Se invece la priorià è maggiore o uguale a 3 oppure il counter_fine è a 1, vado allo stato WAIT_DONE. 
-    -- *   Se l'operazione è di tipo "01" (estrazione del primo elemento): scrivo all'indirizzo counter_index - 1 il valore letto all'indirizzo counter_index. Se il counter_fine è a 1 allora vado allo stato WAIT_DONE, altrimenti vado allo stato READ.
-    -- *   Se l'operazione è di tipo "10" (inserimento di un nuovo elemento): scrivo all'indirizzo counter_index + 1 il valore i_task_id & i_task_priority e vado allo stato WAIT_DONE se il counter_fine è a 1 o se la priorità del dato letto in memoria è maggiore o uguale alla priorità del task da inserire. Altrimenti scrivo all'indirizzo counter_index + 1 il valore letto in memoria e vado allo stato READ.
+    -- *   Se l'operazione è di tipo "00" (incremento della priorità): se la priorità del dato letto in memoria è minore di 3 allora scrivo nella memoria all'indirizzo counter_index il valore del dato letto in memoria + 1. Se la priorità è minore di 3 e il counter_done è a 0, vado allo stato READ. Se invece la priorià è maggiore o uguale a 3 oppure il counter_done è a 1, vado allo stato WAIT_DONE. 
+    -- *   Se l'operazione è di tipo "01" (estrazione del primo elemento): scrivo all'indirizzo counter_index - 1 il valore letto all'indirizzo counter_index. Se il counter_done è a 1 allora vado allo stato WAIT_DONE, altrimenti vado allo stato READ.
+    -- *   Se l'operazione è di tipo "10" (inserimento di un nuovo elemento): scrivo all'indirizzo counter_index + 1 il valore i_task_id & i_task_priority e vado allo stato WAIT_DONE se il counter_done è a 1 o se la priorità del dato letto in memoria è maggiore o uguale alla priorità del task da inserire. Altrimenti scrivo all'indirizzo counter_index + 1 il valore letto in memoria e vado allo stato READ.
     -- * - WAIT_DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato passo allo stato DONE.
-    -- * - DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato imposto numElementi a 0 e aspetto che i_start sia uguale a '0' per passare allo stato PRONTO. Imposto o_done a '1' per segnalare la fine dell'operazione.
+    -- * - DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato imposto num_elements a 0 e aspetto che i_start sia uguale a '0' per passare allo stato PRONTO. Imposto o_done a '1' per segnalare la fine dell'operazione.
+
+    task_to_add <= i_task_id & i_task_priority;
+    insert_en <= '1' when op_buffer = "10" and (unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0))) else '0';
 
     sequential_process : process(i_clk, i_rst)
     begin
         if(i_rst = '1') then
             curr_state <= INIT_MEM;
-            numElementi <= (others => '0');
+            num_elements <= (others => '0');
             o_task_id <= (others => '0');
+            op_buffer <= "11";
         elsif (i_clk'event and i_clk='1') then
            case curr_state is 
                 when INIT_MEM =>
@@ -115,20 +125,21 @@ begin
                                          
                 when IDLE =>
                     if(i_start = '1') then
+                        op_buffer <= i_op;
                         curr_state <= EXECUTE;
                     end if;
                     
                 when EXECUTE =>
-                    if (i_op = "11") then
+                    if (op_buffer = "11") then
                         curr_state <= WAIT_DONE;
                     else
                         curr_state <= SET_NUM_ELEMS;
                     end if;
                     
                 when SET_NUM_ELEMS =>
-                    case i_op is 
+                    case op_buffer is 
                         when "00" =>
-                            numElementi <= unsigned(i_mem_data);
+                            num_elements <= unsigned(i_mem_data);
                             if(i_mem_data = x"00") then 
                                 curr_state <= WAIT_DONE;
                             else
@@ -137,55 +148,48 @@ begin
                         when "01" => 
                             if(i_mem_data = x"00") then 
                                 o_task_id <= (others => '0');
-                                numElementi <= (others => '0');
+                                num_elements <= (others => '0');
                                 curr_state <= WAIT_DONE;
                             else
-                                numElementi <= unsigned(i_mem_data) - 1;
-                                curr_state <= EXTRACT;
+                                num_elements <= unsigned(i_mem_data) - 1;
+                                curr_state <= RESET_CNT;
                             end if;
                         when "10" =>
                             if(i_mem_data = "00111111") then
                                 curr_state <= WAIT_DONE;
                             else
-                                numElementi <= unsigned(i_mem_data) + 1;
+                                num_elements <= unsigned(i_mem_data) + 1;
                                 curr_state <= RESET_CNT;
                             end if;
                         when others =>
                     end case;
-                    
-                when EXTRACT =>
-                    curr_state <= RESET_CNT;
-                    
-                when RESET_CNT =>
-                    if (i_op = "01") then
-                        o_task_id <= i_mem_data(7 downto 2);
-                    end if;
-
-                    if (i_op = "01" and numElementi = 0) then
-                        curr_state <= WAIT_DONE;    -- non c'è niente da spostare
-                    else
-                        curr_state <= READ;
-                    end if;
+                
+                when RESET_CNT => 
+                    curr_state <= READ;
 
                 when READ =>
                     curr_state <= WRITE;
                     
                 when WRITE =>
-                    case i_op is
+                    case op_buffer is
                         when "00" =>
-                            if(unsigned(i_mem_data(1 downto 0)) < 3 and counter_fine = '0') then
+                            if(i_mem_data(1 downto 0) = "11" and counter_done = '0') then
                                 curr_state <= READ;
                             else 
                                 curr_state <= WAIT_DONE;
                             end if;
                         when "01" =>
-                            if counter_fine = '1' then
+                            if(counter_index = 1) then
+                                o_task_id <= i_mem_data(7 downto 2);
+                            end if;
+
+                            if(counter_done = '1') then
                                 curr_state <= WAIT_DONE;
                             else 
                                 curr_state <= READ;
                             end if;
                         when "10" =>
-                            if(counter_fine = '1' or unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0))) then
+                            if(counter_done = '1' or insert_en = '0') then
                                 curr_state <= WAIT_DONE;
                             else  
                                 curr_state <= READ;
@@ -196,15 +200,17 @@ begin
                 when WAIT_DONE => 
                     curr_state <= DONE;
                 when DONE => 
-                    numElementi <= (others => '0');
+                    num_elements <= (others => '0');
                     if i_start = '0' then
                         curr_state <= IDLE;
                     end if;
             end case; 
         end if;
     end process;
+    
 
-    combinatorial_process : process(curr_state, i_op, i_mem_data, counter_index, i_task_id, i_task_priority, counter_fine)    
+
+    combinatorial_process : process(curr_state, op_buffer, i_mem_data, counter_index, insert_en, task_to_add)    
     begin 
         o_mem_en <= '0';
         o_mem_we <= '0';
@@ -227,25 +233,22 @@ begin
                 
             when EXECUTE =>
                 o_mem_en <= '1';
-                if (i_op = "11") then
+                if (op_buffer = "11") then
                     o_mem_we <= '1';
                 end if;
                 
             when SET_NUM_ELEMS =>
                 o_mem_en <= '1';
-                if(i_op = "01" and i_mem_data /= "00000000") then 
+                if(op_buffer = "01" and i_mem_data /= "00000000") then 
                     o_mem_we <= '1';
                     o_mem_data <= std_logic_vector(unsigned(i_mem_data) - 1);
-                elsif(i_op = "10" and unsigned(i_mem_data) /= "00111111") then 
+                elsif(op_buffer = "10" and i_mem_data /= "00111111") then 
                     o_mem_we <= '1';
                     o_mem_data <= std_logic_vector(unsigned(i_mem_data) + 1);
                 end if;
-                
-            when EXTRACT =>
-                o_mem_en <= '1';
-                o_mem_addr <= x"0001";      
-                
-            when RESET_CNT =>
+                 
+            
+            when RESET_CNT => 
                 counter_rst <= '1';
 
             when READ =>
@@ -257,28 +260,32 @@ begin
                 o_mem_en <= '1';
                 o_mem_we <= '1';
 
-                case i_op is
-                when "00" =>
-                    if(unsigned(i_mem_data(1 downto 0)) < 3) then
-                        o_mem_addr <= std_logic_vector(counter_index);
-                        o_mem_data <= std_logic_vector(unsigned(i_mem_data) + 1);
-                    else
-                        o_mem_addr <= std_logic_vector(counter_index);
-                        o_mem_data <= i_mem_data;
-                    end if;
-                    
-                when "01" =>
-                    o_mem_addr <= std_logic_vector(counter_index - 1);
-                    o_mem_data <= i_mem_data;
-                    
-                when "10" =>
-                    o_mem_addr <= std_logic_vector(counter_index + 1);
-                    if(counter_fine = '1' or unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0))) then
-                        o_mem_data <= i_task_id & i_task_priority;
-                    else  
-                        o_mem_data <= i_mem_data;
-                    end if;   
-                when others =>
+                case op_buffer is
+                    when "00" =>
+                        if(i_mem_data(1 downto 0) /= "11") then
+                            o_mem_addr <= std_logic_vector(counter_index);
+                            o_mem_data <= std_logic_vector(unsigned(i_mem_data) + 1);
+                        else
+                            o_mem_addr <= std_logic_vector(counter_index);
+                            o_mem_data <= i_mem_data;
+                        end if;
+                        
+                    when "01" =>
+                        if(counter_index /= 1) then
+                            o_mem_addr <= std_logic_vector(counter_index - 1);
+                            o_mem_data <= i_mem_data;
+                        else 
+                            o_mem_we <= '0';
+                        end if;
+                        
+                    when "10" =>
+                        o_mem_addr <= std_logic_vector(counter_index + 1);
+                        if(counter_index = 0 or insert_en = '1') then
+                            o_mem_data <= task_to_add;
+                        else  
+                            o_mem_data <= i_mem_data;
+                        end if;   
+                    when others =>
                 end case;
                 
             when DONE => 
@@ -294,11 +301,10 @@ begin
             when EXECUTE => num_state <= "0010"; -- 2
             when SET_NUM_ELEMS => num_state <= "0011"; -- 3
             when RESET_CNT => num_state <= "0100"; -- 4
-            when EXTRACT => num_state <= "0101"; -- 5
-            when READ => num_state <= "0110"; -- 6
-            when WRITE => num_state <= "0111"; -- 7
-            when WAIT_DONE => num_state <= "1000"; -- 8
-            when DONE => num_state <= "1001"; -- 9
+            when READ => num_state <= "0101"; -- 5
+            when WRITE => num_state <= "0110"; -- 6
+            when WAIT_DONE => num_state <= "0111"; -- 7
+            when DONE => num_state <= "1000"; -- 8
         end case;
     end process;
 end project_reti_logiche;

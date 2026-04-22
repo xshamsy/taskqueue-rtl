@@ -1,19 +1,15 @@
--- TB EXAMPLE PFRL 2025-2026 - COMPLETO E CORRETTO
-
-
--- ho testato riempimento totale della memoria, per poi estrarre tutto. funziona tutto. ho dovuto correggere il fatto
--- che io attivavo READ per il contatore per spostare gli elementi dopo quello estratto, ma se ho solo un elemento da estrarre
--- non devo spostare niente, quindi vado direttamente a WAIT_DONE.
+-- Test del riempimento totale della memoria
+-- Test dell'estrazione totale della memoria
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
 
-entity projecto_tb is
-end projecto_tb;
+entity tb_first is
+end tb_first;
 
-architecture projecto_tb_arch of projecto_tb is
+architecture tb_first_arch of tb_first is
     constant CLOCK_PERIOD : time := 20 ns;
     signal tb_clk : std_logic := '0';
     signal tb_rst, tb_start, tb_done : std_logic;
@@ -195,7 +191,7 @@ begin
         scenario_config  <= v_config;
         scenario_result  <= v_result;
 
-        wait for 1 ns; -- Piccolo ritardo per permettere ai segnali di aggiornarsi
+        wait for 1 ns; 
 
 
         wait for 50 ns;
@@ -260,7 +256,7 @@ begin
             report "Test step " & integer'image(i) & " OK.";
         end loop;
 
-        assert false report "Simulation Ended! TEST PASSATO (130 ITERAZIONI - NO FUNZIONI)" severity failure;
+        assert false report "Simulation Ended! TEST PASSATO" severity failure;
     end process;
 
 end architecture;
