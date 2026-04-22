@@ -65,9 +65,6 @@ architecture project_reti_logiche of project_reti_logiche is
 
     signal op_buffer : std_logic_vector(1 downto 0);
 
-    signal insert_en : std_logic;
-    signal task_to_add : std_logic_vector(7 downto 0);
-
 
     type S is (INIT_MEM, IDLE, EXECUTE, SET_NUM_ELEMS, RESET_CNT, READ, WRITE, WAIT_DONE, DONE);
     signal curr_state : S;
@@ -106,8 +103,6 @@ begin
     -- * - WAIT_DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato passo allo stato DONE.
     -- * - DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato imposto num_elements a 0 e aspetto che i_start sia uguale a '0' per passare allo stato PRONTO. Imposto o_done a '1' per segnalare la fine dell'operazione.
 
-    task_to_add <= i_task_id & i_task_priority;
-    insert_en <= '1' when op_buffer = "10" and (unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0))) else '0';
 
     sequential_process : process(i_clk, i_rst)
     begin
@@ -173,7 +168,7 @@ begin
                 when WRITE =>
                     case op_buffer is
                         when "00" =>
-                            if(i_mem_data(1 downto 0) = "11" and counter_done = '0') then
+                            if(i_mem_data(1 downto 0) /= "11" and counter_done = '0') then
                                 curr_state <= READ;
                             else 
                                 curr_state <= WAIT_DONE;
@@ -189,7 +184,7 @@ begin
                                 curr_state <= READ;
                             end if;
                         when "10" =>
-                            if(counter_done = '1' or insert_en = '1') then
+                            if(counter_done = '1' or unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0))) then
                                 curr_state <= WAIT_DONE;
                             else  
                                 curr_state <= READ;
@@ -210,7 +205,7 @@ begin
     
 
 
-    combinatorial_process : process(curr_state, op_buffer, i_mem_data, counter_index, insert_en, task_to_add)    
+    combinatorial_process : process(curr_state, op_buffer, i_mem_data, counter_index, counter_done, i_task_id, i_task_priority)    
     begin 
         o_mem_en <= '0';
         o_mem_we <= '0';
@@ -280,8 +275,8 @@ begin
                         
                     when "10" =>
                         o_mem_addr <= std_logic_vector(counter_index + 1);
-                        if(counter_index = 0 or insert_en = '1') then
-                            o_mem_data <= task_to_add;
+                        if(counter_done = '1' or unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0))) then
+                            o_mem_data <= i_task_id & i_task_priority;
                         else  
                             o_mem_data <= i_mem_data;
                         end if;   
