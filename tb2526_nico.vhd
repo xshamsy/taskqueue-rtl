@@ -5,10 +5,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
 
-entity project_tbaa is
-end project_tbaa;
+entity tb2526_nico is
+end tb2526_nico;
 
-architecture project_tbaa_arch of project_tbaa is
+architecture tb2526_nico_arch of tb2526_nico is
     constant CLOCK_PERIOD : time := 20 ns;
     signal tb_clk : std_logic := '0';
     signal tb_rst, tb_start, tb_done : std_logic;

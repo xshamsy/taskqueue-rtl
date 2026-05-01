@@ -5,10 +5,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
 
-entity op01_tb is
-end op01_tb;
+entity tb_op00 is
+end tb_op00;
 
-architecture op01_tb_arch of op01_tb is
+architecture tb_op00_arch of tb_op00 is
     constant CLOCK_PERIOD : time := 20 ns;
     signal tb_clk : std_logic := '0';
     signal tb_rst, tb_start, tb_done : std_logic;
@@ -30,68 +30,34 @@ architecture op01_tb_arch of op01_tb is
         op : std_logic_vector(1 downto 0);
     end record scenario_config_type_t;
 
-    constant SCENARIO_SIZE : integer := 17;
+    constant SCENARIO_SIZE : integer := 5;
     type scenario_config_type is array (0 to SCENARIO_SIZE-1) of scenario_config_type_t;
 
     signal scenario_config : scenario_config_type := (
-        -- op 01 check with empty memory
-        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
-
-        -- op 01 check with priority 0 task in head of memory
-        (task_id => "000001", task_priority => "00", op => "10"), -- Post memory: [00000001, 00000100]
-        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
-
-        -- op 01 check with priority 1 task in head of memory
-        (task_id => "000001", task_priority => "01", op => "10"), -- Post memory: [00000001, 00000101]
-        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
-
-        -- op 01 check with priority 2 task in head of memory
-        (task_id => "000001", task_priority => "10", op => "10"), -- Post memory: [00000001, 00000110]
-        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
-
-        -- op 01 check with priority 3 task in head of memory
-        (task_id => "000001", task_priority => "11", op => "10"), -- Post memory: [00000001, 00000111]
-        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
-
-
-         -- op 00 check with random memory content with missing priority
-         (task_id => "000001", task_priority => "10", op => "10"), -- Post memory: [00000001, 00000110]
-         (task_id => "000010", task_priority => "00", op => "10"),  -- Post memory: [00000010, 00001000, 00000110]
-         (task_id => "000011", task_priority => "10", op => "10"),  -- Post memory: [00000011, 00001000, 00000110, 00001110]
-         (task_id => "000100", task_priority => "11", op => "10"),  -- Post memory: [00000100, 00001000, 00000110, 00001110, 00010011]
-                
-         (task_id => "000000", task_priority => "00", op => "01"),  -- Post memory: [00000011, 00000110, 00001110, 00010011]
-         (task_id => "000000", task_priority => "00", op => "01"),  -- Post memory: [00000010, 00001110, 00010011]
-         (task_id => "000000", task_priority => "00", op => "01"),  -- Post memory: [00000001, 00010011]
-         (task_id => "000000", task_priority => "00", op => "01")  -- Post memory: [00000000]
+        -- filling the memory with one task for each priority
+        (task_id => "000001", task_priority => "00", op => "10"), -- Post memory: [00000001,00000100] 
+        (task_id => "000010", task_priority => "01", op => "10"), -- Post memory: [00000010,00000100,00001001]
+        (task_id => "000011", task_priority => "10", op => "10"), -- Post memory: [00000011,00000100,00001001,00001110]
+        (task_id => "000100", task_priority => "11", op => "10"), -- Post memory: [00000100,00000100,00001001,00001110,00010011]
+        
+        -- operation 00 run
+        (task_id => "000011", task_priority => "10", op => "00")  -- Post memory: [00000100,00000101,00001010,00001111,00010011]
     );
 
     type scenario_single_result_type is array (0 to 32) of std_logic_vector(7 downto 0);
     type scenario_result_type is array (0 to 100) of scenario_single_result_type;
     type int_array_t is array (0 to SCENARIO_SIZE - 1) of integer;
     constant CHECK_SIZE_ARRAY : int_array_t := (
-        1,2,1,2,1,2,1,2,1,2,3,4,5,4,3,2,1
+        2,3,4,5,5
     );
     
     signal scenario_result : scenario_result_type := (
-        ( "00000000", others => "00000000"),
         ( "00000001", "00000100", others => "00000000"),
-        ( "00000000", others => "00000000"),
-        ( "00000001", "00000101", others => "00000000"),
-        ( "00000000", others => "00000000"),
-        ( "00000001", "00000110", others => "00000000"),
-        ( "00000000", others => "00000000"),
-        ( "00000001", "00000111", others => "00000000"),
-        ( "00000000", others => "00000000"),
-        ( "00000001", "00000110",  others => "00000000"),
-        ( "00000010", "00001000", "00000110", others => "00000000"),
-        ( "00000011", "00001000", "00000110", "00001110", others => "00000000"),
-        ( "00000100", "00001000", "00000110", "00001110", "00010011", others => "00000000"),
-        ( "00000011", "00000110", "00001110", "00010011", others => "00000000"),
-        ( "00000010", "00001110", "00010011", others => "00000000"),
-        ( "00000001", "00010011", others => "00000000"),
-        ( "00000000", others => "00000000"),
-
+        ( "00000010", "00000100", "00001001", others => "00000000"),
+        ( "00000011", "00000100", "00001001", "00001110", others => "00000000"),
+        ( "00000100", "00000100", "00001001", "00001110", "00010011", others => "00000000"),
+        
+        ( "00000100", "00000101", "00001010", "00001111", "00010011", others => "00000000"),
         others => (others => "00000000")
     );
 
@@ -239,7 +205,7 @@ begin
             report "Test step " & integer'image(i) & " OK.";
         end loop;
 
-        assert false report "OP01 TEST PASSED" severity failure;
+        assert false report "OP00 TEST PASSED" severity failure;
     end process;
 
 end architecture;

@@ -5,10 +5,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
 
-entity op11_tb is
-end op11_tb;
+entity tb_op01 is
+end tb_op01;
 
-architecture op11_tb_arch of op11_tb is
+architecture tb_op01_arch of tb_op01 is
     constant CLOCK_PERIOD : time := 20 ns;
     signal tb_clk : std_logic := '0';
     signal tb_rst, tb_start, tb_done : std_logic;
@@ -30,47 +30,70 @@ architecture op11_tb_arch of op11_tb is
         op : std_logic_vector(1 downto 0);
     end record scenario_config_type_t;
 
-    constant SCENARIO_SIZE : integer := 9;
+    constant SCENARIO_SIZE : integer := 17;
     type scenario_config_type is array (0 to SCENARIO_SIZE-1) of scenario_config_type_t;
 
     signal scenario_config : scenario_config_type := (
-            -- operation 11 with empty memory
-            (task_id => "000000", task_priority => "00", op => "11"), -- Post memory: [00000000] 
-            (task_id => "001011", task_priority => "10", op => "11"), -- Post memory: [00000000] 
-            
-            -- operation 00 with non empty memory
-            (task_id => "000001", task_priority => "00", op => "10"), -- Post memory: [00000001,00000100]
-            (task_id => "000001", task_priority => "01", op => "10"), -- Post memory: [00000010,00000100,00001001]
-            (task_id => "000011", task_priority => "10", op => "10"), -- Post memory: [00000011,00000100,00001001,00001110]
-            (task_id => "000100", task_priority => "10", op => "10"),  -- Post memory: [00000100,00000100,00001001,00001110,00010010]
-            
-            (task_id => "000000", task_priority => "00", op => "11"), -- Post memory: [00000000]
-            
-            
-            
-            (task_id => "000001", task_priority => "00", op => "10"), -- Post memory: [00000001,00000100]
-            (task_id => "000000", task_priority => "00", op => "11") -- Post memory: [00000000]
-        );
+        -- op 01 check with empty memory
+        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
+
+        -- op 01 check with priority 0 task in head of memory
+        (task_id => "000001", task_priority => "00", op => "10"), -- Post memory: [00000001, 00000100]
+        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
+
+        -- op 01 check with priority 1 task in head of memory
+        (task_id => "000001", task_priority => "01", op => "10"), -- Post memory: [00000001, 00000101]
+        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
+
+        -- op 01 check with priority 2 task in head of memory
+        (task_id => "000001", task_priority => "10", op => "10"), -- Post memory: [00000001, 00000110]
+        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
+
+        -- op 01 check with priority 3 task in head of memory
+        (task_id => "000001", task_priority => "11", op => "10"), -- Post memory: [00000001, 00000111]
+        (task_id => "000000", task_priority => "00", op => "01"), -- Post memory: [00000000]
+
+
+         -- op 00 check with random memory content with missing priority
+         (task_id => "000001", task_priority => "10", op => "10"), -- Post memory: [00000001, 00000110]
+         (task_id => "000010", task_priority => "00", op => "10"),  -- Post memory: [00000010, 00001000, 00000110]
+         (task_id => "000011", task_priority => "10", op => "10"),  -- Post memory: [00000011, 00001000, 00000110, 00001110]
+         (task_id => "000100", task_priority => "11", op => "10"),  -- Post memory: [00000100, 00001000, 00000110, 00001110, 00010011]
+                
+         (task_id => "000000", task_priority => "00", op => "01"),  -- Post memory: [00000011, 00000110, 00001110, 00010011]
+         (task_id => "000000", task_priority => "00", op => "01"),  -- Post memory: [00000010, 00001110, 00010011]
+         (task_id => "000000", task_priority => "00", op => "01"),  -- Post memory: [00000001, 00010011]
+         (task_id => "000000", task_priority => "00", op => "01")  -- Post memory: [00000000]
+    );
+
+    type scenario_single_result_type is array (0 to 32) of std_logic_vector(7 downto 0);
+    type scenario_result_type is array (0 to 100) of scenario_single_result_type;
+    type int_array_t is array (0 to SCENARIO_SIZE - 1) of integer;
+    constant CHECK_SIZE_ARRAY : int_array_t := (
+        1,2,1,2,1,2,1,2,1,2,3,4,5,4,3,2,1
+    );
     
-        type scenario_single_result_type is array (0 to 32) of std_logic_vector(7 downto 0);
-        type scenario_result_type is array (0 to 100) of scenario_single_result_type;
-        type int_array_t is array (0 to SCENARIO_SIZE - 1) of integer;
-        constant CHECK_SIZE_ARRAY : int_array_t := (
-            1,1,2,3,4,5,1,2,1
-        );
-        
-        signal scenario_result : scenario_result_type := (
-            ( "00000000", others => "00000000"),
-            ( "00000000", others => "00000000"),
-            ( "00000001", "00000100", others => "00000000"),
-            ( "00000010", "00000100", "00000101", others => "00000000"),
-            ( "00000011", "00000100", "00000101", "00001110", others => "00000000"),
-            ( "00000100", "00000100", "00000101", "00001110", "00010010", others => "00000000"),
-            ( "00000000", others => "00000000"),
-            ( "00000001", "00000100", others => "00000000"),
-            ( "00000000", others => "00000000"),
-            others => (others => "00000000")
-        );
+    signal scenario_result : scenario_result_type := (
+        ( "00000000", others => "00000000"),
+        ( "00000001", "00000100", others => "00000000"),
+        ( "00000000", others => "00000000"),
+        ( "00000001", "00000101", others => "00000000"),
+        ( "00000000", others => "00000000"),
+        ( "00000001", "00000110", others => "00000000"),
+        ( "00000000", others => "00000000"),
+        ( "00000001", "00000111", others => "00000000"),
+        ( "00000000", others => "00000000"),
+        ( "00000001", "00000110",  others => "00000000"),
+        ( "00000010", "00001000", "00000110", others => "00000000"),
+        ( "00000011", "00001000", "00000110", "00001110", others => "00000000"),
+        ( "00000100", "00001000", "00000110", "00001110", "00010011", others => "00000000"),
+        ( "00000011", "00000110", "00001110", "00010011", others => "00000000"),
+        ( "00000010", "00001110", "00010011", others => "00000000"),
+        ( "00000001", "00010011", others => "00000000"),
+        ( "00000000", others => "00000000"),
+
+        others => (others => "00000000")
+    );
 
 
     signal memory_control : std_logic := '0';
@@ -183,17 +206,18 @@ begin
         
         for i in 0 to SCENARIO_SIZE - 1 loop
             if i > 0 then
--- Check the size of the list at the previous step (address 0)
-                if scenario_result(i-1)(0) = "00000000" then
-                    -- The list was empty! I expect 0 as output according to the specification
-                    first_task_queue <= "000000";
-                else
-                    -- The list had elements. I extract the ID from the first task in head of the list.
-                    first_task_queue <= scenario_result(i-1)(1)(7 downto 2);
-                end if;
-            else
-                -- Case in which the FIRST operation in absolute (i=0) is a removal.
-                first_task_queue <= "000000";            end if;
+                -- Check the size of the list at the previous step (address 0)
+                            if scenario_result(i-1)(0) = "00000000" then
+                                -- The list was empty! I expect 0 as output according to the specification
+                                first_task_queue <= "000000";
+                            else
+                                -- The list had elements. I extract the ID from the first task in head of the list.
+                                first_task_queue <= scenario_result(i-1)(1)(7 downto 2);
+                            end if;
+                        else
+                            -- Case in which the FIRST operation in absolute (i=0) is a removal.
+                            first_task_queue <= "000000";
+            end if;
             tb_op <= scenario_config(i).op;
             tb_i_task_id <= scenario_config(i).task_id;
             tb_task_priority <= scenario_config(i).task_priority;
@@ -215,7 +239,7 @@ begin
             report "Test step " & integer'image(i) & " OK.";
         end loop;
 
-        assert false report "OP11 TEST PASSED" severity failure;
+        assert false report "OP01 TEST PASSED" severity failure;
     end process;
 
 end architecture;

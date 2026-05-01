@@ -106,16 +106,13 @@ begin
     -- * - WAIT_DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato passo allo stato DONE.
     -- * - DONE: stato in cui mi trovo quando i_start è uguale a '1', l'operazione è di tipo "00", "01" o "10", e ho eseguito tutte le operazioni necessarie per l'operazione richiesta. In questo stato imposto num_elements a 0 e aspetto che i_start sia uguale a '0' per passare allo stato PRONTO. Imposto o_done a '1' per segnalare la fine dell'operazione.
 
-    task_to_add <= i_task_id & i_task_priority;
-    insert_en <= '1' when unsigned(i_task_priority) >= unsigned(i_mem_data(1 downto 0)) or counter_done = '1' else '0';
+    insert_en <= '1' when curr_state = WRITE and (unsigned(task_to_add(1 downto 0)) >= unsigned(i_mem_data(1 downto 0)) or counter_done = '1') else '0';
 
     sequential_process : process(i_clk, i_rst)
     begin
         if(i_rst = '1') then
             curr_state <= INIT_MEM;
             num_elements <= (others => '0');
-            o_task_id <= (others => '0');
-            op_buffer <= "11";
         elsif (i_clk'event and i_clk='1') then
            case curr_state is 
                 when INIT_MEM =>
@@ -126,6 +123,7 @@ begin
                 when IDLE =>
                     if(i_start = '1') then
                         op_buffer <= i_op;
+                        task_to_add <= i_task_id & i_task_priority;
                         curr_state <= EXECUTE;
                     end if;
                     
@@ -201,7 +199,6 @@ begin
                 when WAIT_DONE => 
                     curr_state <= DONE;
                 when DONE => 
-                    num_elements <= (others => '0');
                     if i_start = '0' then
                         curr_state <= IDLE;
                     end if;
@@ -239,11 +236,12 @@ begin
                 end if;
                 
             when SET_NUM_ELEMS =>
-                o_mem_en <= '1';
                 if(op_buffer = "01" and i_mem_data /= "00000000") then 
+                    o_mem_en <= '1';
                     o_mem_we <= '1';
                     o_mem_data <= std_logic_vector(unsigned(i_mem_data) - 1);
                 elsif(op_buffer = "10" and i_mem_data /= "00111111") then 
+                    o_mem_en <= '1';
                     o_mem_we <= '1';
                     o_mem_data <= std_logic_vector(unsigned(i_mem_data) + 1);
                 end if;
@@ -276,6 +274,7 @@ begin
                             o_mem_addr <= std_logic_vector(counter_index - 1);
                             o_mem_data <= i_mem_data;
                         else 
+                            o_mem_en <= '0';
                             o_mem_we <= '0';
                         end if;
                         

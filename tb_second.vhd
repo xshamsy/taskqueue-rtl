@@ -4,10 +4,10 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-entity secondotb is
-end secondotb;
+entity tb_second is
+end tb_second;
 
-architecture secondotb_arch of secondotb is
+architecture tb_second_arch of tb_second is
     constant CLOCK_PERIOD : time := 20 ns;
     signal tb_clk : std_logic := '0';
     signal tb_rst, tb_start, tb_done : std_logic;
