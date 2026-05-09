@@ -118,6 +118,7 @@ architecture fsm_arch of fsm is
     signal op_buffer    : std_logic_vector(1 downto 0);
 
 begin
+    
     o_sel_op <= op_buffer;
     insert_en <= '1' when curr_state = WRITE and (unsigned(task_to_add(1 downto 0)) >= unsigned(i_mem_data(1 downto 0)) or i_counter_done = '1') else '0';
 
@@ -126,6 +127,8 @@ begin
         if(i_rst = '1') then
             curr_state <= INIT_MEM;
             o_num_elements <= (others => '0');
+            o_task_id <= (others => '0');
+            op_buffer <= "11";
         elsif (i_clk'event and i_clk='1') then
            case curr_state is 
                 when INIT_MEM =>
@@ -268,30 +271,29 @@ begin
                 
             when WRITE => 
                 o_counter_en <= '1';
-                o_mem_en <= '1';
-                o_mem_we <= '1';
 
                 case op_buffer is
                     when "00" =>
                         if(i_mem_data(1 downto 0) /= "11") then
+                            o_mem_en <= '1';
+                            o_mem_we <= '1';
                             o_mem_addr <= std_logic_vector(i_counter_index);
                             o_mem_data <= std_logic_vector(unsigned(i_mem_data) + 1);
-                        else
-                            o_mem_addr <= std_logic_vector(i_counter_index);
-                            o_mem_data <= i_mem_data;
                         end if;
                         
                     when "01" =>
                         if(i_counter_index /= 1) then
+                            o_mem_en <= '1';
+                            o_mem_we <= '1';
                             o_mem_addr <= std_logic_vector(i_counter_index - 1);
                             o_mem_data <= i_mem_data;
-                        else 
-                            o_mem_en <= '0';
-                            o_mem_we <= '0';
                         end if;
                         
                     when "10" =>
+                        o_mem_en <= '1';
+                        o_mem_we <= '1';
                         o_mem_addr <= std_logic_vector(i_counter_index + 1);
+                        
                         if(insert_en = '1') then
                             o_mem_data <= task_to_add;
                         else  
