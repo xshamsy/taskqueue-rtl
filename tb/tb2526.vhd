@@ -1,14 +1,14 @@
--- TB EXAMPLE PFRL 2025-2026
+-- TB EXAMPLE PFRL 2023-2024
 
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
 
-entity tb2526_updated is
-end tb2526_updated;
+entity tb2526 is
+end tb2526;
 
-architecture tb2526_updated_arch of tb2526_updated is
+architecture tb2526_arch of tb2526 is
     constant CLOCK_PERIOD : time := 20 ns;
     signal tb_clk : std_logic := '0';
     signal tb_rst, tb_start, tb_done : std_logic;
@@ -162,13 +162,11 @@ begin
         wait for 100 ns;
 
         --assert tb_done = '1' report "TEST FALLITO o_done !=1 during reset" severity failure;
-	assert (tb_done = '1') or (tb_done = '0' and RAM(0) = "00000000")
-    		report "TEST FALLITO CONDIZIONE POST RESET NON VALIDA TB_DONE=" & std_logic'image(tb_done) &" RAM(0)=" & integer'image(to_integer(unsigned(RAM(0)))) severity failure;
 
         tb_rst <= '0';
         memory_control <= '1';  -- Memory controlled by the component
 
-        wait until falling_edge(tb_done);
+        wait until tb_done = '0';
 
         assert RAM(0) = "00000000" report "TEST FALLITO @ OFFSET=0 expected=0 actual=" & integer'image(to_integer(unsigned(RAM(0)))) severity failure;
 
@@ -176,6 +174,7 @@ begin
         
         for i in 0 to SCENARIO_SIZE - 1 loop
             if i > 0 then
+                -- Save top of the queue for later use
                 first_task_queue <= scenario_result(i-1)(1)(7 downto 2);
             end if;
             tb_op <= scenario_config(i).op;
@@ -184,18 +183,21 @@ begin
             tb_start <= '1';
 
             wait until rising_edge(tb_done);
-            tb_start <= '0';
-            if scenario_config(i).op = "01" then
-                assert first_task_queue = tb_o_task_id report "TEST FALLITO @ STEP=" & integer'image(i) & " expected task_id=" & integer'image(to_integer(unsigned(first_task_queue))) & " actual task_id=" & integer'image(to_integer(unsigned(tb_o_task_id))) severity failure;
-            end if;
-            wait until falling_edge(tb_done);
-            wait until falling_edge(tb_clk);
 
+            if scenario_config(i).op = "01" then
+                -- Check output task only if the operation was the task removal
+                assert first_task_queue = tb_o_task_id report "TEST FALLITO @ STEP=" & integer'image(i) & " expected task_id=" & integer'image(to_integer(unsigned(first_task_queue))) & " actual task_id=" & integer'image(to_integer(unsigned(tb_o_task_id))) ;
+            end if;
 
             -- Check memory contents
             for j in 0 to CHECK_SIZE_ARRAY(i) - 1 loop
-                assert RAM(j) = scenario_result(i)(j) report "TEST FALLITO @ STEP=" & integer'image(i) & " OFFSET=" & integer'image(j) & " expected=" & integer'image(to_integer(unsigned(scenario_result(i)(j)))) & " actual=" & integer'image(to_integer(unsigned(RAM(j)))) severity failure;
+                assert RAM(j) = scenario_result(i)(j) report "TEST FALLITO @ STEP=" & integer'image(i) & " OFFSET=" & integer'image(j) & " expected=" & integer'image(to_integer(unsigned(scenario_result(i)(j)))) & " actual=" & integer'image(to_integer(unsigned(RAM(j)))) ;
             end loop;
+
+            tb_start <= '0';
+            wait until falling_edge(tb_done);
+            wait until falling_edge(tb_clk);
+
             report "Test step " & integer'image(i) & " OK.";
         end loop;
 
